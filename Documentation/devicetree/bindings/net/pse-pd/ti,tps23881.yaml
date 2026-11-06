@@ -11,12 +11,40 @@ maintainers:
 
 allOf:
   - $ref: pse-controller.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: ti,tps23861-poe
+    then:
+      properties:
+        channels:
+          patternProperties:
+            '^channel@[4-7]$': false
+
+        pse-pis:
+          patternProperties:
+            '^pse-pi@[0-9a-f]+$':
+              properties:
+                pairset-names:
+                  maxItems: 1
+                pairsets:
+                  maxItems: 1
+
+        current-sense-resistor-micro-ohms:
+          description: |
+            The value of the current-sense resistor in micro ohms.
+          enum:
+            - 250000
+            - 255000
+          default: 255000
 
 properties:
   compatible:
     enum:
       - ti,tps23881
       - ti,tps23881b
+      - ti,tps23861-poe
 
   reg:
     maxItems: 1
@@ -49,6 +77,8 @@ properties:
       port matrix mapping is created when PSE PIs reference these channels in
       their pairsets. For 4-pair operation, two channels from the same group
       (0-3 or 4-7) must be referenced by a single PSE PI.
+      The tps23861 version has only 4 channels and does not support 4-pair
+      PoE.
     type: object
     additionalProperties: false
 
@@ -134,6 +164,47 @@ examples:
             pairsets = <&phys2>;
             polarity-supported = "MDI";
             vpwr-supply = <&vpwr>;
+          };
+        };
+      };
+    };
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+      #address-cells = <1>;
+      #size-cells = <0>;
+
+      ethernet-pse@20 {
+        compatible = "ti,tps23861-poe";
+        reg = <0x20>;
+        interrupts = <8 IRQ_TYPE_LEVEL_HIGH>;
+        interrupt-parent = <&gpiog>;
+
+        channels {
+          #address-cells = <1>;
+          #size-cells = <0>;
+
+          tps23861_phys0: channel@0 {
+            reg = <0>;
+          };
+
+          tps23861_phys1: channel@1 {
+            reg = <1>;
+          };
+        };
+
+        pse-pis {
+          #address-cells = <1>;
+          #size-cells = <0>;
+
+          tps23861_pse_pi0: pse-pi@0 {
+            reg = <0>;
+            #pse-cells = <0>;
+            pairset-names = "alternative-a";
+            pairsets = <&tps23861_phys0>;
+            polarity-supported = "MDI";
+            vpwr-supply = <&vpwr1>;
           };
         };
       };

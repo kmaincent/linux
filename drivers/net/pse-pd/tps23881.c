@@ -87,6 +87,7 @@ struct tps23881_priv {
 				    u16 value);
 	enum tps238xx_policy pol;
 	bool no_poe4;
+	bool no_hw_port_matrix;
 };
 
 static struct tps23881_priv *to_tps23881_priv(struct pse_controller_dev *pcdev)
@@ -903,6 +904,9 @@ tps23881_write_port_matrix(struct tps23881_priv *priv,
 		val |= hw_chan << (lgcl_chan * 2);
 	}
 
+	if (priv->no_hw_port_matrix)
+		return 0;
+
 	/* Write hardware ports matrix */
 	return priv->i2c_smbus_write_data(client, TPS23881_REG_PORT_MAP, val);
 }
@@ -973,9 +977,19 @@ tps23881_set_ports_matrix(struct tps23881_priv *priv,
 			return ret;
 	}
 
-	ret = tps23881_sort_port_matrix(port_matrix, priv->pcdev.nr_lines);
-	if (ret < 0)
-		return ret;
+	if (priv->no_hw_port_matrix) {
+		for (i = 0; i < priv->pcdev.nr_lines; i++) {
+			port_matrix[i].lgcl_chan[0] = port_matrix[i].hw_chan[0];
+			port_matrix[i].lgcl_chan[1] = port_matrix[i].hw_chan[1];
+			port_matrix[i].pi_id = i;
+		}
+		ret = priv->pcdev.nr_lines;
+	} else {
+		ret = tps23881_sort_port_matrix(port_matrix,
+						priv->pcdev.nr_lines);
+		if (ret < 0)
+			return ret;
+	}
 
 	ret = tps23881_write_port_matrix(priv, port_matrix, ret);
 	if (ret)
@@ -1074,6 +1088,7 @@ struct tps23881_info {
 	int max_chan;
 	bool no_poe4;
 	enum tps238xx_policy pol;
+	bool no_hw_port_matrix;
 };
 
 enum tps23881_model {
@@ -1600,6 +1615,7 @@ static int tps23881_i2c_probe(struct i2c_client *client)
 	priv->pcdev.nr_lines = info->max_chan;
 	priv->pcdev.supp_budget_eval_strategies = PSE_BUDGET_EVAL_STRAT_STATIC;
 	priv->no_poe4 = info->no_poe4;
+	priv->no_hw_port_matrix = info->no_hw_port_matrix;
 	ret = devm_pse_controller_register(dev, &priv->pcdev);
 	if (ret) {
 		return dev_err_probe(dev, ret,

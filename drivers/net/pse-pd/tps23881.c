@@ -82,6 +82,9 @@ struct tps23881_priv {
 	struct pse_controller_dev pcdev;
 	struct device_node *np;
 	struct tps23881_port_desc port[TPS238XX_MAX_CHANS];
+	/* Last detection and classification values seen per channel */
+	int det_val[TPS238XX_MAX_CHANS];
+	int class_val[TPS238XX_MAX_CHANS];
 	s32 (*i2c_smbus_read_data)(const struct i2c_client *client, u8 command);
 	s32 (*i2c_smbus_write_data)(const struct i2c_client *client, u8 command,
 				    u16 value);
@@ -260,10 +263,15 @@ static int tps23881_pi_disable(struct pse_controller_dev *pcdev, int id)
 		return -ERANGE;
 
 	chan = priv->port[id].chan[0];
+	priv->det_val[chan] = 0;
+	priv->class_val[chan] = 0;
+
 	val = tps23881_set_val(0, chan, 4, BIT(chan % 4), BIT(chan % 4));
 
 	if (priv->port[id].is_4p) {
 		chan = priv->port[id].chan[1];
+		priv->det_val[chan] = 0;
+		priv->class_val[chan] = 0;
 		val = tps23881_set_val(val, chan, 4, BIT(chan % 4),
 				       BIT(chan % 4));
 	}
@@ -1296,12 +1304,17 @@ static int tps23881_irq_event_over_current(struct tps23881_priv *priv,
 					   unsigned long *notifs,
 					   unsigned long *notifs_mask)
 {
+	unsigned long chans;
 	int i;
-	u8 chans;
 
 	chans = tps23881_irq_export_chans_helper(reg_val, 0);
 	if (!chans)
 		return 0;
+
+	for_each_set_bit(i, &chans, priv->pcdev.nr_lines) {
+		priv->det_val[i] = 0;
+		priv->class_val[i] = 0;
+	}
 
 	tps23881_set_notifs_helper(priv, chans, notifs, notifs_mask,
 				   ETHTOOL_PSE_EVENT_OVER_CURRENT |
@@ -1327,18 +1340,27 @@ static void tps23881_irq_event_disconnection(struct tps23881_priv *priv,
 					     unsigned long *notifs,
 					     unsigned long *notifs_mask)
 {
-	u8 chans;
+	unsigned long chans;
+	int i;
 
 	chans = tps23881_irq_export_chans_helper(reg_val, 4);
-	if (chans)
-		tps23881_set_notifs_helper(priv, chans, notifs, notifs_mask,
-					   ETHTOOL_C33_PSE_EVENT_DISCONNECTION);
+	if (!chans)
+		return;
+
+	for_each_set_bit(i, &chans, priv->pcdev.nr_lines) {
+		priv->det_val[i] = 0;
+		priv->class_val[i] = 0;
+	}
+
+	tps23881_set_notifs_helper(priv, chans, notifs, notifs_mask,
+				   ETHTOOL_C33_PSE_EVENT_DISCONNECTION);
 }
 
 static int tps23881_irq_event_detection(struct tps23881_priv *priv,
 					u16 reg_val,
 					unsigned long *notifs,
-					unsigned long *notifs_mask)
+					unsigned long *notifs_mask,
+					int det_val[TPS238XX_MAX_CHANS])
 {
 	enum ethtool_pse_event event;
 	int reg, ret, i, val;
@@ -1352,11 +1374,19 @@ static int tps23881_irq_event_detection(struct tps23881_priv *priv,
 			return ret;
 
 		val = tps23881_calc_val(ret, i, 0, 0xf);
+		if (val == priv->det_val[i])
+			continue;
+
+		det_val[i] = val;
+
 		/* If detection valid */
-		if (val == 0x4)
+		if (val == 0x4) {
 			event = ETHTOOL_C33_PSE_EVENT_DETECTION;
-		else
+		} else {
 			event = ETHTOOL_C33_PSE_EVENT_DISCONNECTION;
+			/* Reinit class value */
+			priv->class_val[i] = 0;
+		}
 
 		tps23881_set_notifs_helper(priv, BIT(i), notifs,
 					   notifs_mask, event);
@@ -1368,7 +1398,8 @@ static int tps23881_irq_event_detection(struct tps23881_priv *priv,
 static int tps23881_irq_event_classification(struct tps23881_priv *priv,
 					     u16 reg_val,
 					     unsigned long *notifs,
-					     unsigned long *notifs_mask)
+					     unsigned long *notifs_mask,
+					     int class_val[TPS238XX_MAX_CHANS])
 {
 	int reg, ret, val, i;
 	unsigned long chans;
@@ -1381,6 +1412,11 @@ static int tps23881_irq_event_classification(struct tps23881_priv *priv,
 			return ret;
 
 		val = tps23881_calc_val(ret, i, 4, 0xf);
+		if (val == priv->class_val[i])
+			continue;
+
+		class_val[i] = val;
+
 		/* Do not report classification event for unknown class */
 		if (!val || val == 0x8 || val == 0xf)
 			continue;
@@ -1427,20 +1463,34 @@ static int tps23881_irq_event_handler(struct tps23881_priv *priv, u16 reg,
 
 	if (reg & (TPS23881_REG_IT_DETC | TPS23881_REG_IT_DETC << 8 |
 		   TPS23881_REG_IT_CLASC | TPS23881_REG_IT_CLASC << 8)) {
+		int det_val[TPS238XX_MAX_CHANS];
+		int class_val[TPS238XX_MAX_CHANS];
+
+		memset(det_val, -1, sizeof(det_val));
+		memset(class_val, -1, sizeof(class_val));
+
 		ret = priv->i2c_smbus_read_data(client, TPS23881_REG_DET_EVENT);
 		if (ret < 0)
 			return ret;
 
 		val = ret;
 		ret = tps23881_irq_event_detection(priv, val, notifs,
-						   notifs_mask);
+						   notifs_mask, det_val);
 		if (ret)
 			return ret;
 
 		ret = tps23881_irq_event_classification(priv, val, notifs,
-							notifs_mask);
+							notifs_mask, class_val);
 		if (ret)
 			return ret;
+
+		/* Update det_val and class_val only if no error */
+		for (int i = 0; i < priv->pcdev.nr_lines; i++) {
+			if (det_val[i] >= 0)
+				priv->det_val[i] = det_val[i];
+			if (class_val[i] >= 0)
+				priv->class_val[i] = class_val[i];
+		}
 	}
 	return 0;
 }

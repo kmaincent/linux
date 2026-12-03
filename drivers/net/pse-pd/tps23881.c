@@ -92,6 +92,7 @@ struct tps23881_priv {
 	bool reg16;
 	bool no_poe4;
 	bool no_hw_port_matrix;
+	int nA_step;
 };
 
 static struct tps23881_priv *to_tps23881_priv(struct pse_controller_dev *pcdev)
@@ -447,7 +448,7 @@ tps23881_pi_get_chan_current(struct tps23881_priv *priv, u8 chan)
 		return ret;
 
 	tmp_64 = ret & 0x3fff;
-	tmp_64 *= TPS23881_NA_STEP;
+	tmp_64 *= priv->nA_step;
 	/* uA = nA / 1000 */
 	tmp_64 = DIV_ROUND_CLOSEST_ULL(tmp_64, 1000);
 	return (int)tmp_64;
@@ -1119,6 +1120,7 @@ struct tps23881_info {
 	bool no_poe4;
 	enum tps238xx_policy pol;
 	bool no_hw_port_matrix;
+	int default_nA_step;
 };
 
 enum tps23881_model {
@@ -1135,6 +1137,7 @@ static const struct tps23881_info tps23881_info[] = {
 		.pse_ops = &tps23881_ops,
 		.reg16 = true,
 		.pol = POWER_POLICY,
+		.default_nA_step = TPS23881_NA_STEP,
 	},
 	[TPS23881B] = {
 		.dev_id = 0x24,
@@ -1143,6 +1146,7 @@ static const struct tps23881_info tps23881_info[] = {
 		.pse_ops = &tps23881_ops,
 		.reg16 = true,
 		.pol = POWER_POLICY,
+		.default_nA_step = TPS23881_NA_STEP,
 	},
 };
 
@@ -1677,6 +1681,7 @@ static int tps23881_i2c_probe(struct i2c_client *client)
 		priv->i2c_smbus_write_data = tps23861_i2c_smbus_write_byte_data;
 	}
 
+	priv->nA_step = info->default_nA_step;
 	priv->pol = info->pol;
 	priv->reg16 = info->reg16;
 	priv->client = client;

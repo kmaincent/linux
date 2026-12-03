@@ -16,6 +16,9 @@
 #include <linux/pse-pd/pse.h>
 #include <linux/regulator/consumer.h>
 
+#define TPS23881_ID	0x22
+#define TPS23881B_ID	0x24
+
 #define TPS23881_MAX_CHANS 8
 #define TPS238XX_MAX_CHANS TPS23881_MAX_CHANS
 #define TPS23881_MAX_IRQ_RETRIES 10
@@ -1131,7 +1134,7 @@ enum tps23881_model {
 
 static const struct tps23881_info tps23881_info[] = {
 	[TPS23881] = {
-		.dev_id = 0x22,
+		.dev_id = TPS23881_ID,
 		.fw_parity_name = "ti/tps23881/tps23881-parity-14.bin",
 		.fw_sram_name = "ti/tps23881/tps23881-sram-14.bin",
 		.max_chan = TPS23881_MAX_CHANS,
@@ -1141,7 +1144,7 @@ static const struct tps23881_info tps23881_info[] = {
 		.default_nA_step = TPS23881_NA_STEP,
 	},
 	[TPS23881B] = {
-		.dev_id = 0x24,
+		.dev_id = TPS23881B_ID,
 		/* skip SRAM load, ROM provides Clause 145 hardware-level support */
 		.max_chan = TPS23881_MAX_CHANS,
 		.pse_ops = &tps23881_ops,

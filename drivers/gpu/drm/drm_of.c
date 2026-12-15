@@ -483,13 +483,17 @@ EXPORT_SYMBOL_GPL(drm_of_lvds_get_data_mapping);
  *
  * Return:
  * * min..max - positive integer count of "data-lanes" elements
+ * * -ENOENT - the endpoint node or the "data-lanes" property is missing
  * * -ENODATA - the property does not have a value.
- * * -EINVAL - the "data-lanes" property is missing or invalid
+ * * -EINVAL - the "data-lanes" property is invalid
  */
 int drm_of_get_data_lanes_count(const struct device_node *endpoint,
 				const unsigned int min, const unsigned int max)
 {
 	int ret;
+
+	if (!of_property_present(endpoint, "data-lanes"))
+		return -ENOENT;
 
 	ret = of_property_count_u32_elems(endpoint, "data-lanes");
 	if (ret < 0)
@@ -515,8 +519,9 @@ EXPORT_SYMBOL_GPL(drm_of_get_data_lanes_count);
  *
  * Return:
  * * min..max - positive integer count of "data-lanes" elements
+ * * -ENOENT - the endpoint node or the "data-lanes" property is missing
  * * -ENODATA - the property does not have a value.
- * * -EINVAL - the "data-lanes" property is missing or invalid
+ * * -EINVAL - the "data-lanes" property is invalid
  */
 int drm_of_get_data_lanes_count_ep(const struct device_node *port,
 				   int port_reg, int reg,
@@ -527,6 +532,9 @@ int drm_of_get_data_lanes_count_ep(const struct device_node *port,
 	int ret;
 
 	endpoint = of_graph_get_endpoint_by_regs(port, port_reg, reg);
+	if (!endpoint)
+		return -ENOENT;
+
 	ret = drm_of_get_data_lanes_count(endpoint, min, max);
 	of_node_put(endpoint);
 
@@ -547,8 +555,10 @@ EXPORT_SYMBOL_GPL(drm_of_get_data_lanes_count_ep);
  *
  * Return:
  * * min..max - positive integer count of "data-lanes" elements
+ * * -ENOENT - the (remote) endpoint node or the "data-lanes" property is
+ *   missing
  * * -ENODATA - the property does not have a value.
- * * -EINVAL - the "data-lanes" property is missing or invalid
+ * * -EINVAL - the "data-lanes" property is invalid
  */
 int drm_of_get_data_lanes_count_remote(const struct device_node *port,
 				       int port_reg, int reg,
@@ -559,8 +569,14 @@ int drm_of_get_data_lanes_count_remote(const struct device_node *port,
 	int ret;
 
 	endpoint = of_graph_get_endpoint_by_regs(port, port_reg, reg);
+	if (!endpoint)
+		return -ENOENT;
+
 	remote = of_graph_get_remote_endpoint(endpoint);
 	of_node_put(endpoint);
+	if (!remote)
+		return -ENOENT;
+
 	ret = drm_of_get_data_lanes_count(remote, min, max);
 	of_node_put(remote);
 

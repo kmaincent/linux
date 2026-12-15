@@ -3563,6 +3563,14 @@ nxpwifi_cfg80211_associate(struct wiphy *wiphy, struct net_device *dev,
 		return -EPERM;
 	}
 
+	/*
+	 * A previous association may have set scan_block while waiting for
+	 * the GTK. Clear it here so a failed or abandoned handshake cannot
+	 * block scans permanently.
+	 */
+	if (priv->scan_block)
+		priv->scan_block = false;
+
 	if (priv->auth_alg == WLAN_AUTH_SAE)
 		priv->auth_flag = HOST_MLME_AUTH_DONE;
 

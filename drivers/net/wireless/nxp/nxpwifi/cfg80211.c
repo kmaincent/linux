@@ -1867,8 +1867,10 @@ nxpwifi_cfg80211_scan(struct wiphy *wiphy,
 	if (!priv->wdev.connected && priv->scan_block)
 		priv->scan_block = false;
 
-	if (!nxpwifi_stop_bg_scan(priv))
-		cfg80211_sched_scan_stopped_locked(priv->wdev.wiphy, 0);
+	if (priv->sched_scanning) {
+		if (!nxpwifi_stop_bg_scan(priv))
+			cfg80211_sched_scan_stopped_locked(priv->wdev.wiphy, 0);
+	}
 
 	user_scan_cfg = kzalloc_obj(*user_scan_cfg);
 	if (!user_scan_cfg)
@@ -3577,8 +3579,10 @@ nxpwifi_cfg80211_associate(struct wiphy *wiphy, struct net_device *dev,
 			return ret;
 	}
 
-	if (!nxpwifi_stop_bg_scan(priv))
-		cfg80211_sched_scan_stopped_locked(priv->wdev.wiphy, 0);
+	if (priv->sched_scanning) {
+		if (!nxpwifi_stop_bg_scan(priv))
+			cfg80211_sched_scan_stopped_locked(priv->wdev.wiphy, 0);
+	}
 
 	memset(&req_ssid, 0, sizeof(struct cfg80211_ssid));
 	rcu_read_lock();
@@ -3663,8 +3667,10 @@ nxpwifi_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 	struct nxpwifi_private *priv = nxpwifi_netdev_get_priv(dev);
 	int ret;
 
-	if (!nxpwifi_stop_bg_scan(priv))
-		cfg80211_sched_scan_stopped_locked(priv->wdev.wiphy, 0);
+	if (priv->sched_scanning) {
+		if (!nxpwifi_stop_bg_scan(priv))
+			cfg80211_sched_scan_stopped_locked(priv->wdev.wiphy, 0);
+	}
 
 	ret = nxpwifi_deauthenticate(priv, NULL);
 	if (!ret) {

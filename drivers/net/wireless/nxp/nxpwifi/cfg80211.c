@@ -3856,6 +3856,9 @@ nxpwifi_cfg80211_associate(struct wiphy *wiphy, struct net_device *dev,
 		return -EPERM;
 	}
 
+	if (priv->scan_block)
+		priv->scan_block = false;
+
 	if (priv->auth_alg == WLAN_AUTH_SAE)
 		priv->auth_flag = HOST_MLME_AUTH_DONE;
 
